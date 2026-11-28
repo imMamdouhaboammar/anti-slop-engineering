@@ -73,6 +73,43 @@ class ChromaDriftGuardTests(unittest.TestCase):
             self.assertEqual(report["verdict"], "REJECT")
             self.assertTrue(any(f["class"] == "CHEERFUL_DRIFT" for f in report["findings"]))
 
+    def _gradient_finding_classes(self, css: str):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            p = Path(tmp_dir) / "style.css"
+            p.write_text(css, encoding="utf-8")
+            report = evaluate_chroma_drift(Path(tmp_dir), target_l=None, target_c=None)
+            return [f["class"] for f in report["findings"]]
+
+    def test_nested_oklch_gradient_flagged(self):
+        classes = self._gradient_finding_classes(
+            "background: linear-gradient(oklch(0.5 0.15 260), oklch(0.6 0.18 280));"
+        )
+        self.assertIn("PURPLE_BLUE_GRADIENT_REFLEX", classes)
+
+    def test_rgb_function_gradient_flagged(self):
+        classes = self._gradient_finding_classes(
+            "background: linear-gradient(rgb(79, 70, 229), rgb(37, 99, 235));"
+        )
+        self.assertIn("PURPLE_BLUE_GRADIENT_REFLEX", classes)
+
+    def test_hex_gradient_still_flagged(self):
+        classes = self._gradient_finding_classes(
+            "background: linear-gradient(#4f46e5, #2563eb);"
+        )
+        self.assertIn("PURPLE_BLUE_GRADIENT_REFLEX", classes)
+
+    def test_warm_oklch_gradient_not_flagged(self):
+        classes = self._gradient_finding_classes(
+            "background: linear-gradient(oklch(0.7 0.15 40), oklch(0.6 0.12 60));"
+        )
+        self.assertNotIn("PURPLE_BLUE_GRADIENT_REFLEX", classes)
+
+    def test_unbalanced_gradient_does_not_crash_or_flag(self):
+        classes = self._gradient_finding_classes(
+            "background: linear-gradient(oklch(0.5 0.15 260), #2563eb;"
+        )
+        self.assertNotIn("PURPLE_BLUE_GRADIENT_REFLEX", classes)
+
     def test_cli_invocation_selftest(self):
         cmd = [sys.executable, str(SCRIPTS_DIR / "chroma_drift_guard.py"), "--selftest"]
         res = subprocess.run(cmd, capture_output=True, text=True)
