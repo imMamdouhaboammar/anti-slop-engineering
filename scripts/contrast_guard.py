@@ -128,20 +128,20 @@ def evaluate_contrast(color1_str: str, color2_str: str) -> Dict[str, object]:
     rgb1 = parse_color(color1_str)
     rgb2 = parse_color(color2_str)
     ratio = calculate_contrast_ratio(rgb1, rgb2)
-    rounded_ratio = round(ratio, 2)
 
-    pass_normal_aa = rounded_ratio >= 4.5
-    pass_normal_aaa = rounded_ratio >= 7.0
-    pass_large_aa = rounded_ratio >= 3.0
-    pass_large_aaa = rounded_ratio >= 4.5
-    pass_ui_component = rounded_ratio >= 3.0
+    # Thresholds compare the raw ratio; rounding is presentation-only, or a sub-threshold pair displays as compliant
+    pass_normal_aa = ratio >= 4.5
+    pass_normal_aaa = ratio >= 7.0
+    pass_large_aa = ratio >= 3.0
+    pass_large_aaa = ratio >= 4.5
+    pass_ui_component = ratio >= 3.0
 
     return {
         "color1": color1_str,
         "color2": color2_str,
         "rgb1": rgb1,
         "rgb2": rgb2,
-        "ratio": rounded_ratio,
+        "ratio": round(ratio, 2),
         "wcag_aa_normal": pass_normal_aa,
         "wcag_aaa_normal": pass_normal_aaa,
         "wcag_aa_large": pass_large_aa,

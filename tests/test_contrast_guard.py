@@ -77,6 +77,28 @@ class ContrastGuardTests(unittest.TestCase):
         self.assertTrue(large_only["wcag_aa_large"])
         self.assertEqual(large_only["overall_status"], "PASS_LARGE_ONLY")
 
+    def test_evaluate_contrast_thresholds_use_unrounded_ratio(self):
+        # #775cf8 on white computes to ~4.496: displays as 4.5 but is below the AA threshold
+        below = evaluate_contrast("#775CF8", "#FFFFFF")
+        self.assertEqual(below["ratio"], 4.5)
+        self.assertFalse(below["wcag_aa_normal"])
+        self.assertFalse(below["wcag_aaa_large"])
+        self.assertTrue(below["wcag_aa_large"])
+        self.assertEqual(below["overall_status"], "PASS_LARGE_ONLY")
+
+        # #775afd on white computes to ~4.501: same displayed 4.5, genuinely above the threshold
+        above = evaluate_contrast("#775AFD", "#FFFFFF")
+        self.assertEqual(above["ratio"], 4.5)
+        self.assertTrue(above["wcag_aa_normal"])
+        self.assertTrue(above["wcag_aaa_large"])
+        self.assertEqual(above["overall_status"], "PASS")
+
+    def test_cli_below_threshold_pair_exits_1(self):
+        script = str(SCRIPTS_DIR / "contrast_guard.py")
+        res = subprocess.run([sys.executable, script, "#775CF8", "#FFFFFF", "--json"], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn('"wcag_aa_normal": false', res.stdout)
+
     def test_selftest_passes(self):
         self.assertTrue(run_selftest())
 
