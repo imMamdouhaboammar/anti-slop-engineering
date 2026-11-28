@@ -116,7 +116,16 @@ def check_exhaustive_state_matrix(record, require):
     )
 
     states = sm.get("modeled_states")
-    state_set = set(states) if isinstance(states, list) else set()
+    entries = states if isinstance(states, list) else []
+    # Non-string entries are unhashable or meaningless as state names; reject them before set construction.
+    invalid = [entry for entry in entries if not isinstance(entry, str)]
+    require(
+        not invalid,
+        "INVALID_MODELED_STATES",
+        "exhaustive_state_matrix.modeled_states must list state names as strings; invalid entries: %s"
+        % ", ".join(repr(entry) for entry in invalid),
+    )
+    state_set = {entry for entry in entries if isinstance(entry, str)}
     missing = sorted(REQUIRED_UI_STATES - state_set)
     require(
         not missing,
