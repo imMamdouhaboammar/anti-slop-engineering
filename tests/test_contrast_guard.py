@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Mamdouh Aboammar <mamdouhfces1997@gmail.com> and contributors
 
+import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -90,6 +92,33 @@ class ContrastGuardTests(unittest.TestCase):
         # Selftest CLI execution
         res_selftest = subprocess.run([sys.executable, script, "--selftest"], capture_output=True, text=True)
         self.assertEqual(res_selftest.returncode, 0)
+
+    def test_scan_missing_path_is_input_error(self):
+        script = str(SCRIPTS_DIR / "contrast_guard.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = str(Path(tmp) / "does-not-exist")
+
+            res_text = subprocess.run([sys.executable, script, "--scan", missing], capture_output=True, text=True)
+            self.assertEqual(res_text.returncode, 2)
+            self.assertIn(missing, res_text.stderr)
+
+            res_json = subprocess.run([sys.executable, script, "--scan", missing, "--json"], capture_output=True, text=True)
+            self.assertEqual(res_json.returncode, 2)
+            payload = json.loads(res_json.stdout)
+            self.assertIn(missing, payload["error"])
+
+    def test_scan_existing_file_and_empty_directory_still_scan(self):
+        script = str(SCRIPTS_DIR / "contrast_guard.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            res_dir = subprocess.run([sys.executable, script, "--scan", tmp, "--json"], capture_output=True, text=True)
+            self.assertEqual(res_dir.returncode, 0)
+            self.assertEqual(json.loads(res_dir.stdout), {"findings": [], "total": 0})
+
+            css = Path(tmp) / "ok.css"
+            css.write_text(".a { color: #000; }\n", encoding="utf-8")
+            res_file = subprocess.run([sys.executable, script, "--scan", str(css), "--json"], capture_output=True, text=True)
+            self.assertEqual(res_file.returncode, 0)
+            self.assertEqual(json.loads(res_file.stdout)["total"], 0)
 
 
 if __name__ == "__main__":
