@@ -162,7 +162,14 @@ def check_state_machine_contract(record, require):
             "state_machine_contract.exhaustiveness_checked must be true")
 
     states = sm.get("modeled_states")
-    state_set = set(states) if isinstance(states, list) else set()
+    entries = states if isinstance(states, list) else []
+    # Non-string entries are unhashable or meaningless as state names; reject them before set construction.
+    invalid = [entry for entry in entries if not isinstance(entry, str)]
+    require(not invalid,
+            "INVALID_MODELED_STATES",
+            "state_machine_contract.modeled_states must list state names as strings; invalid entries: %s"
+            % ", ".join(repr(entry) for entry in invalid))
+    state_set = {entry for entry in entries if isinstance(entry, str)}
     missing = sorted(REQUIRED_CORE_STATES - state_set)
     require(not missing,
             "MISSING_REQUIRED_UI_STATES",

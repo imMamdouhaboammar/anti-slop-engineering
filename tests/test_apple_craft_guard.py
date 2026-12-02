@@ -246,6 +246,37 @@ class AppleCraftGuardTests(unittest.TestCase):
         codes = [f["code"] for f in findings]
         self.assertIn("SOURCE_NON_COMPOSITOR_ANIMATION", codes)
 
+    def test_unhashable_modeled_states_report_invalid_entries(self):
+        for bad_states in ([{}], [["x"]]):
+            with self.subTest(modeled_states=bad_states):
+                record = valid_record()
+                record["exhaustive_state_matrix"]["modeled_states"] = bad_states
+                result = apple_craft_guard.audit(record)
+                self.assertEqual(result["record_status"], "incomplete")
+                invalid = [f for f in result["findings"] if f["code"] == "INVALID_MODELED_STATES"]
+                self.assertEqual(len(invalid), 1)
+                self.assertIn(repr(bad_states[0]), invalid[0]["message"])
+
+    def test_cli_unhashable_modeled_states_returns_incomplete_json(self):
+        record = valid_record()
+        record["exhaustive_state_matrix"]["modeled_states"] = [{}]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+            json.dump(record, tmp)
+            tmp_path = Path(tmp.name)
+        try:
+            res = subprocess.run(
+                [sys.executable, str(SCRIPT), "audit", str(tmp_path), "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 2)
+            self.assertNotIn("Traceback", res.stderr)
+            payload = json.loads(res.stdout)
+            self.assertEqual(payload["record_status"], "incomplete")
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
     def test_cli_invocation_text_and_json(self):
         cmd_text = [sys.executable, str(SCRIPT), "audit", str(EXAMPLE), "--source", str(TS_EXAMPLE)]
         proc_text = subprocess.run(cmd_text, capture_output=True, text=True)

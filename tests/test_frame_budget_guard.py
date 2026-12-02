@@ -127,6 +127,37 @@ class FrameBudgetGuardTests(unittest.TestCase):
         self.assertEqual(result["verdict_action"], "refuse")
         self.assertEqual(result["findings"], [])
 
+    def test_unhashable_modeled_states_report_invalid_entries(self):
+        for bad_states in ([{}], [["x"]]):
+            with self.subTest(modeled_states=bad_states):
+                record = valid_record()
+                record["state_machine_contract"]["modeled_states"] = bad_states
+                result = frame_budget_guard.audit(record)
+                self.assertEqual(result["record_status"], "incomplete")
+                invalid = [f for f in result["findings"] if f["code"] == "INVALID_MODELED_STATES"]
+                self.assertEqual(len(invalid), 1)
+                self.assertIn(repr(bad_states[0]), invalid[0]["message"])
+
+    def test_cli_unhashable_modeled_states_returns_incomplete_json(self):
+        record = valid_record()
+        record["state_machine_contract"]["modeled_states"] = [{}]
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
+            json.dump(record, tmp)
+            tmp_path = Path(tmp.name)
+        try:
+            res = subprocess.run(
+                [sys.executable, str(SCRIPT), "audit", str(tmp_path), "--json"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 2)
+            self.assertNotIn("Traceback", res.stderr)
+            payload = json.loads(res.stdout)
+            self.assertEqual(payload["record_status"], "incomplete")
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
     def test_cli_invocation_success(self):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as tmp:
             json.dump(valid_record(), tmp)
