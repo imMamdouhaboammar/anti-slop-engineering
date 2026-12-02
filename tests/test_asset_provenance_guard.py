@@ -109,6 +109,109 @@ class AssetProvenanceGuardTests(unittest.TestCase):
             self.assertEqual(report["verdict"], "REJECT")
             self.assertTrue(any(f["class"] == "HASH_MISMATCH" for f in report["findings"]))
 
+    def test_json_ledger_round_trip_single_and_multiple_entries(self):
+        entries = [
+            {"path": "a.png", "sha256": "a" * 64, "license": "CC0"},
+            {"path": "b.png", "sha256": "b" * 64, "license": "MIT"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ledger_file = Path(tmp_dir) / "ledger.json"
+            save_asset_ledger(ledger_file, {e["path"]: e for e in entries[:1]})
+            self.assertEqual(load_asset_ledger(ledger_file), {"a.png": entries[0]})
+
+            save_asset_ledger(ledger_file, {e["path"]: e for e in entries})
+            raw = json.loads(ledger_file.read_text(encoding="utf-8"))
+            self.assertIsInstance(raw, dict)
+            self.assertEqual(load_asset_ledger(ledger_file), {e["path"]: e for e in entries})
+
+    def test_jsonl_ledger_round_trip_unchanged(self):
+        entries = [
+            {"path": "a.png", "sha256": "a" * 64, "license": "CC0"},
+            {"path": "b.png", "sha256": "b" * 64, "license": "MIT"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ledger_file = Path(tmp_dir) / "ledger.jsonl"
+            save_asset_ledger(ledger_file, {e["path"]: e for e in entries})
+            lines = ledger_file.read_text(encoding="utf-8").splitlines()
+            self.assertEqual([json.loads(line) for line in lines], entries)
+            self.assertEqual(load_asset_ledger(ledger_file), {e["path"]: e for e in entries})
+
+    def test_record_missing_preserves_existing_json_records(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            asset_dir = Path(tmp_dir) / "assets"
+            asset_dir.mkdir()
+            asset_a = asset_dir / "a.png"
+            asset_a.write_bytes(b"\x89PNG\r\n\x1a\nalpha")
+            asset_b = asset_dir / "b.png"
+            asset_b.write_bytes(b"\x89PNG\r\n\x1a\nbeta")
+            existing = {
+                "path": "a.png",
+                "sha256": calculate_sha256(asset_a),
+                "source_url": "https://polyhaven.com/a/alpha",
+                "license": "CC0",
+                "attribution": "Poly Haven",
+            }
+            ledger_file = Path(tmp_dir) / "ledger.json"
+            ledger_file.write_text(json.dumps({"assets": [existing]}), encoding="utf-8")
+
+            report = evaluate_asset_provenance(asset_dir, ledger_file, record_missing=True)
+            self.assertEqual(report["verdict"], "PROCEED")
+            self.assertEqual(report["verified_clean_assets_count"], 2)
+
+            json.loads(ledger_file.read_text(encoding="utf-8"))
+            reloaded = load_asset_ledger(ledger_file)
+            self.assertEqual(reloaded["a.png"], existing)
+            self.assertEqual(reloaded["b.png"]["license"], "Hand-Authored")
+
+            followup = evaluate_asset_provenance(asset_dir, ledger_file)
+            self.assertEqual(followup["verdict"], "PROCEED")
+            self.assertEqual(followup["verified_clean_assets_count"], 2)
+            self.assertEqual(followup["unverified_assets_count"], 0)
+
+    def test_malformed_json_ledger_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            asset_dir = Path(tmp_dir) / "assets"
+            asset_dir.mkdir()
+            (asset_dir / "a.png").write_bytes(b"\x89PNG\r\n\x1a\nalpha")
+            ledger_file = Path(tmp_dir) / "ledger.json"
+            ledger_file.write_text('{"assets": [', encoding="utf-8")
+
+            with self.assertRaises(ValueError):
+                evaluate_asset_provenance(asset_dir, ledger_file, record_missing=True)
+            self.assertEqual(ledger_file.read_text(encoding="utf-8"), '{"assets": [')
+
+    def test_malformed_jsonl_ledger_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            asset_dir = Path(tmp_dir) / "assets"
+            asset_dir.mkdir()
+            (asset_dir / "a.png").write_bytes(b"\x89PNG\r\n\x1a\nalpha")
+            ledger_file = Path(tmp_dir) / "ledger.jsonl"
+            ledger_file.write_text('{"path": "a.png"\n', encoding="utf-8")
+
+            with self.assertRaises(ValueError):
+                evaluate_asset_provenance(asset_dir, ledger_file, record_missing=True)
+            self.assertEqual(ledger_file.read_text(encoding="utf-8"), '{"path": "a.png"\n')
+
+    def test_cli_malformed_ledger_record_missing_errors(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            asset_dir = Path(tmp_dir) / "assets"
+            asset_dir.mkdir()
+            (asset_dir / "a.png").write_bytes(b"\x89PNG\r\n\x1a\nalpha")
+            ledger_file = Path(tmp_dir) / "ledger.json"
+            ledger_file.write_text("not json", encoding="utf-8")
+
+            cmd = [
+                sys.executable,
+                str(SCRIPTS_DIR / "asset_provenance_guard.py"),
+                "--scan", str(asset_dir),
+                "--ledger", str(ledger_file),
+                "--record-missing",
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("malformed", res.stderr)
+            self.assertEqual(ledger_file.read_text(encoding="utf-8"), "not json")
+
     def test_cli_selftest(self):
         cmd = [sys.executable, str(SCRIPTS_DIR / "asset_provenance_guard.py"), "--selftest"]
         res = subprocess.run(cmd, capture_output=True, text=True)

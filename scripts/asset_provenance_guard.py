@@ -58,48 +58,64 @@ def calculate_sha256(file_path: Path) -> str:
     return h.hexdigest()
 
 
-def load_asset_ledger(ledger_path: Path) -> Dict[str, Dict[str, Any]]:
-    """Load ledger entries mapped by relative asset path."""
+def _parse_asset_ledger(ledger_path: Path, content: str) -> Dict[str, Dict[str, Any]]:
+    """Parse ledger content in the format selected by the file suffix."""
     ledger: Dict[str, Dict[str, Any]] = {}
-    if not ledger_path.exists():
+    if not content.strip():
         return ledger
-
-    try:
-        content = ledger_path.read_text(encoding="utf-8")
-        if ledger_path.suffix.lower() == ".json":
-            raw = json.loads(content)
-            if isinstance(raw, list):
-                for item in raw:
-                    p = item.get("path")
-                    if p: ledger[p] = item
-            elif isinstance(raw, dict):
-                assets = raw.get("assets", {})
-                if isinstance(assets, dict):
-                    ledger = assets
-                elif isinstance(assets, list):
-                    for item in assets:
-                        p = item.get("path")
-                        if p: ledger[p] = item
-        else:
-            # JSON Lines format (.jsonl)
-            for line in content.splitlines():
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                item = json.loads(line)
+    if ledger_path.suffix.lower() == ".json":
+        raw = json.loads(content)
+        if isinstance(raw, list):
+            for item in raw:
                 p = item.get("path")
                 if p: ledger[p] = item
-    except Exception:
-        pass
+        elif isinstance(raw, dict):
+            assets = raw.get("assets", {})
+            if isinstance(assets, dict):
+                ledger = dict(assets)
+            elif isinstance(assets, list):
+                for item in assets:
+                    p = item.get("path")
+                    if p: ledger[p] = item
+    else:
+        # JSON Lines format (.jsonl)
+        for line in content.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            item = json.loads(line)
+            p = item.get("path")
+            if p: ledger[p] = item
     return ledger
 
 
+def load_asset_ledger(ledger_path: Path) -> Dict[str, Dict[str, Any]]:
+    """Load ledger entries mapped by relative asset path."""
+    if not ledger_path.exists():
+        return {}
+    try:
+        return _parse_asset_ledger(ledger_path, ledger_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def save_asset_ledger(ledger_path: Path, ledger: Dict[str, Dict[str, Any]]) -> None:
-    """Persist ledger to disk in JSONL format."""
+    """Persist ledger to disk in the format selected by the file suffix."""
+    if ledger_path.exists():
+        try:
+            _parse_asset_ledger(ledger_path, ledger_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            # A malformed ledger must surface, not be silently replaced by the new records.
+            raise ValueError(f"Refusing to overwrite malformed asset ledger: {ledger_path}") from exc
+    entries = sorted(ledger.values(), key=lambda x: x.get("path", ""))
     ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(ledger_path, "w", encoding="utf-8") as f:
-        for item in sorted(ledger.values(), key=lambda x: x.get("path", "")):
-            f.write(json.dumps(item) + "\n")
+    if ledger_path.suffix.lower() == ".json":
+        # The .json reader expects one document holding the asset collection.
+        ledger_path.write_text(json.dumps({"assets": entries}, indent=2) + "\n", encoding="utf-8")
+    else:
+        with open(ledger_path, "w", encoding="utf-8") as f:
+            for item in entries:
+                f.write(json.dumps(item) + "\n")
 
 
 def scan_source_for_unverified_hotlinks(
@@ -316,7 +332,11 @@ def main() -> int:
         print(f"Error: Scan path does not exist: {scan_path}", file=sys.stderr)
         return 1
 
-    report = evaluate_asset_provenance(scan_path, ledger_path, record_missing=args.record_missing)
+    try:
+        report = evaluate_asset_provenance(scan_path, ledger_path, record_missing=args.record_missing)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
 
     if args.json:
         print(json.dumps(report, indent=2))
