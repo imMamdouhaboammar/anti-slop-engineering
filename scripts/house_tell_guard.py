@@ -149,6 +149,64 @@ def parse_markdown_commit_sheet(content: str) -> Dict[str, Any]:
     return data
 
 
+def _field_type_finding(sheet_path: Path, field: str, expected: str, value: Any) -> Dict[str, Any]:
+    return {
+        "id": "HT-INVALID-FIELD-TYPE",
+        "file": str(sheet_path),
+        "line": 1,
+        "class": "INVALID_FIELD_TYPE",
+        "severity": "BLOCKING",
+        "evidence": f"Field '{field}' must be {expected}, got {type(value).__name__}.",
+        "recommendation": f"Set '{field}' to {expected} in the commit sheet; invalid shapes are rejected, not coerced.",
+    }
+
+
+def _field_type_findings(data: Any, sheet_path: Path) -> List[Dict[str, Any]]:
+    """Reject well-formed JSON whose field types the evaluator cannot safely use."""
+    if not isinstance(data, dict):
+        return [_field_type_finding(sheet_path, "commit sheet root", "an object", data)]
+    findings: List[Dict[str, Any]] = []
+    for field in ("signature_peak", "color_tier", "contrast_axis", "grid_break"):
+        if field in data and not isinstance(data[field], str):
+            findings.append(_field_type_finding(sheet_path, field, "a string", data[field]))
+    if "target_lightness" in data and (isinstance(data["target_lightness"], bool) or not isinstance(data["target_lightness"], (int, float))):
+        findings.append(_field_type_finding(sheet_path, "target_lightness", "a number", data["target_lightness"]))
+    for field in ("motion_budget", "house_tells_broken"):
+        if field in data and not isinstance(data[field], list):
+            findings.append(_field_type_finding(sheet_path, field, "a list", data[field]))
+    if "category_reflex" in data:
+        ref = data["category_reflex"]
+        if not isinstance(ref, dict):
+            findings.append(_field_type_finding(sheet_path, "category_reflex", "an object", ref))
+        else:
+            findings.extend(
+                _field_type_finding(sheet_path, f"category_reflex.{sub}", "a string", ref[sub])
+                for sub in ("first_order", "second_order", "chosen_deviation")
+                if sub in ref and not isinstance(ref[sub], str)
+            )
+    return findings
+
+
+def _shape_reject(sheet_path: Path, sheet_hash: str, findings: List[Dict[str, Any]]) -> Dict[str, Any]:
+    return {
+        "schema_version": "1.0.0",
+        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "verdict": "REJECT",
+        "commit_sheet_path": str(sheet_path),
+        "commit_sheet_hash": sheet_hash,
+        "signature_peak": "",
+        "color_tier": "COMMITTED",
+        "target_lightness": 0.0,
+        "contrast_axis": "",
+        "grid_break": "",
+        "motion_budget": [],
+        "category_reflex": {"first_order": "", "second_order": "", "chosen_deviation": ""},
+        "house_tells_broken": [],
+        "findings_count": len(findings),
+        "findings": findings,
+    }
+
+
 def evaluate_commit_sheet(sheet_path: Path) -> Dict[str, Any]:
     """Audit commit sheet for required commitments, non-truisms, and house tells."""
     findings: List[Dict[str, Any]] = []
@@ -214,6 +272,10 @@ def evaluate_commit_sheet(sheet_path: Path) -> Dict[str, Any]:
             }
     else:
         data = parse_markdown_commit_sheet(raw_text)
+
+    type_findings = _field_type_findings(data, sheet_path)
+    if type_findings:
+        return _shape_reject(sheet_path, sheet_hash, type_findings)
 
     # 1. Peak check
     peak = data.get("signature_peak", "")
