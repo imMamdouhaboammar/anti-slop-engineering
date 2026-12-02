@@ -242,6 +242,14 @@ def main() -> int:
     if "--scan" in args:
         idx = args.index("--scan")
         target_path = args[idx + 1] if idx + 1 < len(args) else "."
+        if not os.path.exists(target_path):
+            # A missing target audits nothing; fail as an input error instead of reporting a clean scan.
+            message = f"scan target does not exist: '{target_path}'"
+            if json_mode:
+                print(json.dumps({"error": message}, indent=2))
+            else:
+                print(f"Error: {message}", file=sys.stderr)
+            return 2
         all_findings = []
         if os.path.isfile(target_path):
             all_findings.extend(scan_file_for_contrast(target_path))
