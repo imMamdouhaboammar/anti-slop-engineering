@@ -143,5 +143,42 @@ class ContrastGuardTests(unittest.TestCase):
             self.assertEqual(json.loads(res_file.stdout)["total"], 0)
 
 
+class CssLiteralPairScanTests(unittest.TestCase):
+    def _scan(self, css: str):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "styles.css"
+            path.write_text(css, encoding="utf-8")
+            return scan_file_for_contrast(str(path))
+
+    def test_white_on_white_literal_css_reported(self):
+        findings = self._scan("p { color: #fff; background-color: #fff; }")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["ratio"], 1.0)
+        self.assertEqual(findings[0]["fg"], "#fff")
+        self.assertEqual(findings[0]["bg"], "#fff")
+        self.assertEqual(findings[0]["line"], 1)
+
+    def test_black_on_white_literal_css_clean(self):
+        self.assertEqual(self._scan("p { color: #000; background-color: #fff; }"), [])
+
+    def test_multiline_rule_detected(self):
+        css = "p {\n  color: #ffffff;\n  background-color: #ffffff;\n}\n"
+        findings = self._scan(css)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["line"], 2)
+
+    def test_declarations_in_different_rules_not_paired(self):
+        css = "p { color: #fff; }\na { background-color: #fff; }"
+        self.assertEqual(self._scan(css), [])
+
+    def test_background_shorthand_literal_detected(self):
+        findings = self._scan("p { color: white; background: white; }")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["ratio"], 1.0)
+
+    def test_color_without_background_not_paired(self):
+        self.assertEqual(self._scan("p { color: #fff; }"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

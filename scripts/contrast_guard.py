@@ -190,6 +190,19 @@ def scan_file_for_contrast(path: str) -> List[Dict[str, object]]:
         if m2:
             _record_contrast_finding(findings, path, line_idx, line, f"{m2.group(2)}-{m2.group(3)}", m2.group(1))
 
+    # Plain CSS has no utility classes, so pair literal declarations within each rule block instead
+    content = "".join(lines)
+    for block in re.finditer(r"\{([^{}]*)\}", content):
+        body = block.group(1)
+        fg_match = re.search(r"(?<![-\w])color\s*:\s*([^;}]+)", body)
+        bg_match = re.search(r"background(?:-color)?\s*:\s*([^;}]+)", body)
+        if not fg_match or not bg_match:
+            continue
+        fg = fg_match.group(1).replace("!important", "").strip()
+        bg = bg_match.group(1).replace("!important", "").strip()
+        line_idx = content.count("\n", 0, block.start(1) + fg_match.start()) + 1
+        _record_contrast_finding(findings, path, line_idx, lines[line_idx - 1], fg, bg)
+
     return findings
 
 
