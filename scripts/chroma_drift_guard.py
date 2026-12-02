@@ -112,6 +112,22 @@ def is_purple_blue_gradient(stops: List[Tuple[float, float, float]]) -> bool:
     return len(ai_stops) >= 2
 
 
+def _gradient_spans(line: str) -> List[Tuple[str, str]]:
+    """Yield (full text, body) per gradient; paren depth keeps nested color functions whole."""
+    spans: List[Tuple[str, str]] = []
+    for m in re.finditer(r"(?:linear|radial|conic)-gradient\s*\(", line, re.I):
+        depth, i = 1, m.end()
+        while i < len(line) and depth:
+            if line[i] == "(":
+                depth += 1
+            elif line[i] == ")":
+                depth -= 1
+            i += 1
+        if depth == 0:
+            spans.append((line[m.start():i], line[m.end():i - 1]))
+    return spans
+
+
 def scan_file_for_chroma(
     file_path: Path,
     bg_lightnesses: List[float],
@@ -155,9 +171,7 @@ def scan_file_for_chroma(
                     })
 
         # Gradients
-        grad_matches = re.finditer(r"(?:linear|radial|conic)-gradient\s*\(([^)]+)\)", line, re.I)
-        for gm in grad_matches:
-            body = gm.group(1)
+        for grad_text, body in _gradient_spans(line):
             # Find colors inside gradient body
             stops: List[Tuple[float, float, float]] = []
             for token in re.finditer(r"#[0-9a-fA-F]{3,8}|oklch\([^)]+\)|rgba?\([^)]+\)", body):
@@ -167,7 +181,7 @@ def scan_file_for_chroma(
             if is_purple_blue_gradient(stops):
                 reflex_violations.append({
                     "band": "PURPLE_BLUE_GRADIENT_REFLEX",
-                    "color": gm.group(0)[:60],
+                    "color": grad_text[:60],
                     "file": str(file_path),
                     "line": idx,
                 })
@@ -177,7 +191,7 @@ def scan_file_for_chroma(
                     "line": idx,
                     "class": "PURPLE_BLUE_GRADIENT_REFLEX",
                     "severity": "BLOCKING",
-                    "evidence": f"Gradient has >=2 stops in purple-blue AI band (H in 250-290°): {gm.group(0)[:60]}",
+                    "evidence": f"Gradient has >=2 stops in purple-blue AI band (H in 250-290°): {grad_text[:60]}",
                     "recommendation": "Commit to one brand hue family or use solid surfaces.",
                 })
 
