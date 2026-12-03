@@ -156,7 +156,10 @@ class AssetProvenanceGuardTests(unittest.TestCase):
 
             report = evaluate_asset_provenance(asset_dir, ledger_file, record_missing=True)
             self.assertEqual(report["verdict"], "PROCEED")
+            self.assertEqual(report["scanned_assets_count"], 2)
             self.assertEqual(report["verified_clean_assets_count"], 2)
+            self.assertEqual(report["unverified_assets_count"], 0)
+            self.assertEqual(report["newly_recorded_assets_count"], 1)
 
             json.loads(ledger_file.read_text(encoding="utf-8"))
             reloaded = load_asset_ledger(ledger_file)
@@ -167,6 +170,68 @@ class AssetProvenanceGuardTests(unittest.TestCase):
             self.assertEqual(followup["verdict"], "PROCEED")
             self.assertEqual(followup["verified_clean_assets_count"], 2)
             self.assertEqual(followup["unverified_assets_count"], 0)
+            self.assertEqual(followup["newly_recorded_assets_count"], 0)
+
+    def test_record_missing_jsonl_and_mixed_asset_counters(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            asset_dir = Path(tmp_dir) / "assets"
+            asset_dir.mkdir()
+            asset_ok = asset_dir / "ok.png"
+            asset_ok.write_bytes(b"\x89PNG\r\n\x1a\nok")
+            asset_new = asset_dir / "new.png"
+            asset_new.write_bytes(b"\x89PNG\r\n\x1a\nnew")
+            asset_bad = asset_dir / "bad.png"
+            asset_bad.write_bytes(b"\x89PNG\r\n\x1a\nbad")
+
+            jsonl_ledger = Path(tmp_dir) / "empty.jsonl"
+            jsonl_ledger.write_text("", encoding="utf-8")
+            single_dir = Path(tmp_dir) / "single"
+            single_dir.mkdir()
+            (single_dir / "only.png").write_bytes(b"\x89PNG\r\n\x1a\nonly")
+
+            initial = evaluate_asset_provenance(single_dir, jsonl_ledger, record_missing=True)
+            self.assertEqual(initial["verdict"], "PROCEED")
+            self.assertEqual(initial["scanned_assets_count"], 1)
+            self.assertEqual(initial["verified_clean_assets_count"], 1)
+            self.assertEqual(initial["unverified_assets_count"], 0)
+            self.assertEqual(initial["newly_recorded_assets_count"], 1)
+
+            followup = evaluate_asset_provenance(single_dir, jsonl_ledger)
+            self.assertEqual(followup["verdict"], "PROCEED")
+            self.assertEqual(followup["scanned_assets_count"], 1)
+            self.assertEqual(followup["verified_clean_assets_count"], 1)
+            self.assertEqual(followup["unverified_assets_count"], 0)
+            self.assertEqual(followup["newly_recorded_assets_count"], 0)
+
+            mixed_ledger = Path(tmp_dir) / "mixed.jsonl"
+            mixed_entries = [
+                {
+                    "path": "ok.png",
+                    "sha256": calculate_sha256(asset_ok),
+                    "source_url": "https://polyhaven.com/a/ok",
+                    "license": "CC0",
+                    "attribution": "Poly Haven",
+                },
+                {
+                    "path": "bad.png",
+                    "sha256": "0" * 64,
+                    "source_url": "https://polyhaven.com/a/bad",
+                    "license": "CC0",
+                    "attribution": "Poly Haven",
+                },
+            ]
+            mixed_ledger.write_text(
+                "\n".join(json.dumps(entry) for entry in mixed_entries) + "\n",
+                encoding="utf-8",
+            )
+
+            mixed = evaluate_asset_provenance(asset_dir, mixed_ledger, record_missing=True)
+            self.assertEqual(mixed["verdict"], "REJECT")
+            self.assertEqual(mixed["scanned_assets_count"], 3)
+            self.assertEqual(mixed["verified_clean_assets_count"], 2)
+            self.assertEqual(mixed["unverified_assets_count"], 1)
+            self.assertEqual(mixed["newly_recorded_assets_count"], 1)
+            self.assertEqual(load_asset_ledger(mixed_ledger)["new.png"]["license"], "Hand-Authored")
 
     def test_malformed_json_ledger_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

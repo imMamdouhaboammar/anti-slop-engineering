@@ -191,6 +191,7 @@ def evaluate_asset_provenance(
     scanned_count = len(discovered_assets)
     verified_clean_count = 0
     unverified_count = 0
+    recorded_count = 0
 
     base_dir = scan_dir.parent if scan_dir.is_file() else scan_dir
 
@@ -204,7 +205,6 @@ def evaluate_asset_provenance(
         ledger_entry = ledger.get(rel_path) or ledger.get(asset_path.name)
 
         if not ledger_entry:
-            unverified_count += 1
             if record_missing:
                 # Auto-record as hand-authored template
                 ledger[rel_path] = {
@@ -215,8 +215,10 @@ def evaluate_asset_provenance(
                     "attribution": "Repository Author",
                     "added_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 }
+                recorded_count += 1
                 verified_clean_count += 1
             else:
+                unverified_count += 1
                 findings.append({
                     "id": f"ASSET-UNRECORDED-{len(findings) + 1}",
                     "file": str(asset_path),
@@ -259,7 +261,7 @@ def evaluate_asset_provenance(
 
             verified_clean_count += 1
 
-    if record_missing and unverified_count > 0:
+    if record_missing and recorded_count > 0:
         save_asset_ledger(ledger_file, ledger)
 
     # Check for hotlinks in repository source
@@ -280,6 +282,7 @@ def evaluate_asset_provenance(
         "scanned_assets_count": scanned_count,
         "verified_clean_assets_count": verified_clean_count,
         "unverified_assets_count": unverified_count,
+        "newly_recorded_assets_count": recorded_count,
         "findings_count": len(findings),
         "findings": findings,
     }
