@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.18.1] - 2026-12-03
+
+### Fixed
+
+- `contrast_guard.py`: compare WCAG thresholds against the unrounded ratio (#306), reject nonexistent `--scan` targets as input errors (#307), and detect literal CSS color/background pairs in scans (#308).
+- `chroma_drift_guard.py`: scan balanced gradient bodies so nested `oklch`/`rgb` stops are evaluated (#309).
+- `asset_provenance_guard.py`: preserve JSON ledger format on `--record-missing` (#310).
+- `house_tell_guard.py`: validate commit-sheet field types before evaluation (#311).
+- Interaction guards: reject unhashable modeled state entries in both `apple_craft_guard.py` and `motion_runtime_guard.py` (#312).
+
+### Changed
+
+- Rust service dependencies: bumped `oxc` to `0.160.0` (#313) and `clap` to `4.6.10` (#314) in `services/anti-slop-rust`.
+- `README.md`: removed prose em-dashes, curly quotes, filler wording, and inline-header list formatting (#318).
+
 ## [1.18.0] - 2026-11-28
 
 ### Added
