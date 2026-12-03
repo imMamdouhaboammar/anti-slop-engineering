@@ -46,6 +46,40 @@ class AttentionGuardTests(unittest.TestCase):
                     self.assertEqual(readme.returncode, 2, readme.stdout)
                     self.assertTrue(any(f["severity"] == "blocker" for f in json.loads(readme.stdout)["findings"]))
 
+    def test_diff_audits_quoted_non_ascii_markdown_paths(self):
+        for filename in ("café.md", "plain.md"):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as temp:
+                repo = Path(temp)
+                for args in (
+                    ("init", "-q", "-b", "main"),
+                    ("config", "user.name", "Attention Test"),
+                    ("config", "user.email", "attention-test@example.invalid"),
+                    ("config", "core.quotePath", "true"),
+                ):
+                    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+                doc = repo / filename
+                doc.write_text("# Title\n\nShort intro.\n", encoding="utf-8")
+                subprocess.run(["git", "add", "--", filename], cwd=repo, check=True)
+                subprocess.run(["git", "commit", "-qm", "initial doc"], cwd=repo, check=True)
+
+                doc.write_text("# Title\n\nShort intro.\n\n" + " ".join(["word"] * 110) + "\n", encoding="utf-8")
+                command = [
+                    sys.executable,
+                    str(SCRIPTS_DIR / "attention_guard.py"),
+                    "--base",
+                    "HEAD",
+                    "--json",
+                    "--fail-on-blocker",
+                ]
+                proc = subprocess.run(command, cwd=repo, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 2, proc.stdout)
+                payload = json.loads(proc.stdout)
+                self.assertEqual(payload["metrics"]["word_count"], 110)
+                self.assertTrue(
+                    any(f["rule"] == "RULE-01-MAX-WALL-WORDS" for f in payload["findings"]),
+                    payload,
+                )
+
     def test_scannability_metrics_clean(self):
         text = "**Result.** Deploy succeeded. All services active.\n\n→ Next: run smoke tests."
         m = attention_guard.calculate_scannability_metrics(text)
