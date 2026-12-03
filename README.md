@@ -2,7 +2,7 @@
 
 # Anti-Slop Engineering
 
-**A static guard, agent skill, and engineering playbook that catches the failure modes AI coding agents produce most — before they reach review.**
+**A static guard, agent skill, and engineering playbook that catches common AI coding agent failure modes before review.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/imMamdouhaboammar/anti-slop-engineering/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white)](https://github.com/imMamdouhaboammar/anti-slop-engineering/actions)
 [![npm](https://img.shields.io/npm/v/anti-slop-engineering?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/anti-slop-engineering)
@@ -18,7 +18,7 @@
 
 ---
 
-AI coding agents ship at speed. They also systematically produce the same failure modes: skipped tests, dead code branches, flat retry loops, silent exception swallows, UI copy that reads like internal notes, and code structures that look correct but drift from the original intent. Anti-Slop Engineering is a multi-layer guard system that intercepts those patterns across your diff, your codebase, and your agent's decision loop — with zero dependencies on external services or proprietary APIs.
+AI coding agents ship at speed. They also systematically produce the same failure modes: skipped tests, dead code branches, flat retry loops, silent exception swallows, UI copy that reads like internal notes, and code structures that look correct but drift from the original intent. Anti-Slop Engineering is a multi-layer guard system that intercepts those patterns across your diff, your codebase, and your agent's decision loop, with zero dependencies on external services or proprietary APIs.
 
 It runs as a zero-install CLI, a native Rust/Go microservice pair, an Antigravity Agentic Plugin with 15 native MCP tools and 7 specialized subagents, and a portable agent skill across 15 AI coding environments. It enforces Google SRE principles (KISS, DRY, YAGNI, Fix Issues at Scale) through static analysis, not style preference.
 
@@ -26,14 +26,14 @@ It runs as a zero-install CLI, a native Rust/Go microservice pair, an Antigravit
 
 ## Install
 
-**Zero-install — run directly on any diff:**
+**Zero-install (run directly on any diff):**
 
 ```bash
 bunx anti-slop-engineering --base HEAD
 bunx anti-slop-engineering sre --base HEAD --strict
 ```
 
-**Agent skill — wires into Claude Code, Gemini CLI, Codex, and others:**
+**Agent skill (wires into Claude Code, Gemini CLI, Codex, and others):**
 
 ```bash
 npx skills add imMamdouhaboammar/anti-slop-engineering
@@ -66,7 +66,7 @@ Piped Bash installation interactively prompts for plugin selection when a termin
 
 Installers running from a Git checkout copy tracked files from the working tree. Local agent settings, credentials and audit notes stay in the checkout.
 
-Hook previews (`--codex-hooks`, `--claude-hooks`, `--gemini-hooks`) require a durable POSIX checkout of this repository: the preview runs the hook adapters from the checkout, so an npm/Bun package install cannot preview hooks. From a package install, the skills install normally — add `--enforcement=skills-only` to install them without hooks — or clone the repository and run the same command from the checkout. Hook previews are not supported on Windows (the adapters are POSIX-only).
+Hook previews (`--codex-hooks`, `--claude-hooks`, `--gemini-hooks`) require a durable POSIX checkout of this repository: the preview runs the hook adapters from the checkout, so an npm/Bun package install cannot preview hooks. From a package install, the skills install normally; add `--enforcement=skills-only` to install them without hooks, or clone the repository and run the same command from the checkout. Hook previews are not supported on Windows (the adapters are POSIX-only).
 
 **Python CLI (pipx / uv):**
 
@@ -89,7 +89,7 @@ Audits and scaffolds a 3-tier repository quality shield (`lefthook` pre-commit h
 | --- | --- | --- |
 | `bunx anti-slop-engineering diff --base HEAD` | **Single Diff Guard**: Inspects git diff only for scope creep, unverified additions, ungrounded comments, and banned tokens. Exits 0 if no blocker patterns are identified. | Quick pre-commit diff triage. |
 | `bunx anti-slop-engineering check --base HEAD` | **Backwards-Compatible Diff Check**: Retains narrow Diff Guard triage scope (alias for `diff`). Does not run SRE Guard, linters, or test suites. | Preserved for existing script compatibility. |
-| `bunx anti-slop-engineering audit --base HEAD` | **Unified Multi-Guard Audit**: Runs all applicable active guards (Diff, SRE, AST, Contrast, Comment Budget, PR Boundary, Invariant Steward, etc.) and compiles a structured dossier in `anti-slop/audit-NNN.md`. Exits with code 1 if any blocker is found. | Comprehensive verification before PR creation or completion. |
+| `bunx anti-slop-engineering audit --base HEAD` | **Unified Multi-Guard Audit**: Runs all applicable active guards (Diff, SRE, AST, Contrast, Comment Budget, PR Boundary, Invariant Steward, etc.) and compiles a structured dossier in `anti-slop/audit-NNN.md`. Exits with code 1 if any blocker is found. | Full verification before PR creation or completion. |
 | `bunx anti-slop-engineering audit --base HEAD --restricted-env` | Restricts the audit guards to inherited executable, home, locale, temp, Windows startup, and CI branch variables. Ordinary audits inherit the caller environment. | Audit without inheriting unrelated environment variables. |
 | `bunx anti-slop-engineering check-all` | **Full Repository Quality Suite**: Runs `make check-all` (linting, Python unit tests, Bun security tests, Rust cargo test & clippy, and Go SRE tests). | Full CI-level verification across all polyglot targets. |
 
@@ -244,7 +244,7 @@ unified audit invocations run without hooks.
 
 ### SRE Guard — Google SRE principles enforced statically
 
-Implements the four Google SRE engineering mandates (KISS, DRY, YAGNI, Fix Issues at Scale) as a static analysis pass over your diff or source files. Zero external dependencies — pure Python 3.9+ stdlib.
+Implements the four Google SRE engineering mandates (KISS, DRY, YAGNI, Fix Issues at Scale) as a static analysis pass over your diff or source files. Zero external dependencies (pure Python 3.9+ stdlib).
 
 | Pillar | Diagnostic code | What it flags |
 |---|---|---|
@@ -637,7 +637,7 @@ The real-time execution guard interceptor enforces boundaries before agent actio
 | **File Boundary Lock** | Rejects edits outside declared contract paths (`PATH_OUTSIDE_CONTRACT`) |
 | **Read-Only Mode Gate** | Blocks mutating tools (`write_file`, `edit_file`, mutating shell commands) in `review`/`answer`/`monitor` modes |
 | **Dependency Gate** | Flags unapproved package installations; issues single-use runner tickets when `deps=ask` |
-| **Environment Inspection** | Requests approval for direct environment inspection and unsupported `env` wrapper options in guard mode. Literal `env NAME=value command` follows the wrapped command’s policy. |
+| **Environment Inspection** | Requests approval for direct environment inspection and unsupported `env` wrapper options in guard mode. Literal `env NAME=value command` follows the wrapped command's policy. |
 | **Subagent Concurrency** | Halts subagent invocations when `active_subagents >= agents` budget |
 | **Pairwise Case Runner** | 16 declarative Good/Bad test cases verifying SHIT boundary invariants |
 
@@ -776,13 +776,13 @@ Notable catalog entries: `ARC-15` (manual scaffolding improvisation), `ARC-17` (
 
 ## Contributing
 
-Spotted a recurring failure mode from an AI agent — test tampering, scope creep, hallucinated output, UI leakage? Report it as a [Noted Slop issue](https://github.com/imMamdouhaboammar/anti-slop-engineering/issues/new?template=noted_slop.yml) or submit a pull request:
+Spotted a recurring failure mode from an AI agent (test tampering, scope creep, hallucinated output, UI leakage)? Report it as a [Noted Slop issue](https://github.com/imMamdouhaboammar/anti-slop-engineering/issues/new?template=noted_slop.yml) or submit a pull request:
 
 1. Allocate the next pattern ID in [`references/anti-pattern-catalog.md`](references/anti-pattern-catalog.md).
 2. Document symptom, root cause, and remediation using the 5-part catalog schema.
 3. Update [`SKILL.md`](SKILL.md) with explicit agent rules.
 4. Add heuristics to `scripts/diff_guard.py` with unit tests.
-5. Run `make check-all` — all unit and polyglot tests and linters must stay green.
+5. Run `make check-all`; all unit and polyglot tests and linters must stay green.
 
 ```bash
 npx anti-slop-engineering contribute
@@ -810,8 +810,4 @@ See [`CITATION.cff`](CITATION.cff) for CFF format.
 
 ## License
 
-- **Author:** [Mamdouh Aboammar](https://github.com/imMamdouhaboammar)
-- **License:** [MIT](LICENSE)
-- **Notice:** [NOTICE](NOTICE)
-
-Copyright (c) 2026 Mamdouh Aboammar and contributors.
+MIT License. Authored by [Mamdouh Aboammar](https://github.com/imMamdouhaboammar) and contributors. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
