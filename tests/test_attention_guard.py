@@ -209,6 +209,47 @@ class AttentionGuardTests(unittest.TestCase):
         self.assertEqual(max_len, 7)
         self.assertEqual(len(violations), 1)
 
+    def test_working_memory_bounds_loose_lists_and_continuations(self):
+        loose_six = "\n\n".join(f"- Item {i}" for i in range(1, 7))
+        max_len, violations = attention_guard.check_working_memory_bounds(loose_six)
+        self.assertEqual(max_len, 6)
+        self.assertEqual(violations, [{"start_line": 1, "count": 6}])
+
+        loose_audit = attention_guard.audit_text(loose_six)
+        self.assertTrue(
+            any(f["category"] == "COGNITIVE-WORKING-MEMORY" for f in loose_audit["findings"]),
+            loose_audit,
+        )
+
+        loose_five = "\n\n".join(f"- Item {i}" for i in range(1, 6))
+        max_len_five, violations_five = attention_guard.check_working_memory_bounds(loose_five)
+        self.assertEqual(max_len_five, 5)
+        self.assertEqual(violations_five, [])
+
+        split_by_heading = (
+            "- A1\n\n- A2\n\n- A3\n\n"
+            "## Next section\n\n"
+            "- B1\n\n- B2\n\n- B3\n"
+        )
+        max_len_split, violations_split = attention_guard.check_working_memory_bounds(split_by_heading)
+        self.assertEqual(max_len_split, 3)
+        self.assertEqual(violations_split, [])
+
+        with_continuations = (
+            "- Item 1\n"
+            "  indented continuation\n\n"
+            "  second paragraph of item 1\n\n"
+            "- Item 2\n"
+            "lazy continuation\n"
+            "- Item 3\n"
+            "- Item 4\n"
+            "- Item 5\n"
+            "- Item 6\n"
+        )
+        max_len_cont, violations_cont = attention_guard.check_working_memory_bounds(with_continuations)
+        self.assertEqual(max_len_cont, 6)
+        self.assertEqual(violations_cont, [{"start_line": 1, "count": 6}])
+
     def test_cli_invalid_base_fails_closed(self):
         proc = subprocess.run(
             [sys.executable, str(SCRIPTS_DIR / "attention_guard.py"), "--base", "NOPE_INVALID_REF", "--json"],
