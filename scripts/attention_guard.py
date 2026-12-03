@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 if not __package__:
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
-from scripts.git_changeset import validate_base_ref
+from scripts.git_changeset import patch_path, validate_base_ref
 
 _WORD = re.compile(r"\b[\w'-]+\b")
 _ANCHOR_LINE = re.compile(
@@ -487,14 +487,27 @@ def audit_git_diff_markdown(
 
     # Extract added lines from markdown or doc diffs
     added_blocks: List[str] = []
-    current_file = ""
+    in_header = False
     is_doc = False
 
     for line in diff_text.splitlines():
-        if line.startswith("+++ b/"):
-            current_file = line[6:]
-            is_doc = current_file.endswith(".md") or current_file.endswith(".txt") or "doc" in current_file.lower()
-        elif is_doc and line.startswith("+") and not line.startswith("+++"):
+        if line.startswith("diff --git "):
+            in_header = True
+            is_doc = False
+        elif in_header and line.startswith("+++ "):
+            decoded = patch_path(line[4:].encode("utf-8"), b"b/")
+            if decoded is None:
+                is_doc = False
+            else:
+                current_file = decoded.decode("utf-8", errors="replace")
+                is_doc = (
+                    current_file.endswith(".md")
+                    or current_file.endswith(".txt")
+                    or "doc" in current_file.lower()
+                )
+        elif line.startswith("@@ "):
+            in_header = False
+        elif not in_header and is_doc and line.startswith("+"):
             added_blocks.append(line[1:])
 
     text_to_audit = "\n".join(added_blocks)
