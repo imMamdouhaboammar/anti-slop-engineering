@@ -264,28 +264,58 @@ def check_working_memory_bounds(text: str) -> Tuple[int, List[Dict[str, Any]]]:
 
     current_list_start = -1
     current_items: List[int] = []
+    base_indent = 0
+    saw_blank = False
 
-    def flush_list(start: int, items: List[int]) -> int:
-        length = len(items)
+    def flush_list() -> None:
+        nonlocal max_list_len, current_list_start, current_items, base_indent, saw_blank
+        if not current_items:
+            return
+        length = len(current_items)
         if length > 5:
-            violations.append({"start_line": start, "count": length})
-        return length
+            violations.append({"start_line": current_list_start, "count": length})
+        max_list_len = max(max_list_len, length)
+        current_list_start = -1
+        current_items = []
+        base_indent = 0
+        saw_blank = False
 
     for line_idx, line in enumerate(lines, start=1):
         if _LIST_ITEM_LINE.match(line):
+            indent = len(line) - len(line.lstrip())
             if current_list_start == -1:
                 current_list_start = line_idx
-            current_items.append(line_idx)
+                base_indent = indent
+                current_items.append(line_idx)
+            elif indent < base_indent:
+                flush_list()
+                current_list_start = line_idx
+                base_indent = indent
+                current_items.append(line_idx)
+            elif indent == base_indent:
+                current_items.append(line_idx)
+            saw_blank = False
             continue
 
-        if current_items:
-            max_list_len = max(max_list_len, flush_list(current_list_start, current_items))
-            current_list_start = -1
-            current_items = []
+        if not current_items:
+            continue
 
-    if current_items:
-        max_list_len = max(max_list_len, flush_list(current_list_start, current_items))
+        if not line.strip():
+            saw_blank = True
+            continue
 
+        indent = len(line) - len(line.lstrip())
+        stripped = line.lstrip()
+        is_block_break = stripped.startswith(("#", "```", "~~~", ">"))
+        is_indented_cont = indent >= base_indent + 2
+        is_lazy_cont = not saw_blank and not is_block_break
+        if is_indented_cont or is_lazy_cont:
+            saw_blank = False
+            continue
+
+        flush_list()
+
+    flush_list()
     return max_list_len, violations
 
 
